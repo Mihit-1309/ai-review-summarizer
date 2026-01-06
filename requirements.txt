@@ -1,0 +1,15 @@
+# LangChain (NEW – REQUIRED for Pinecone serverless)
+langchain>=0.2.10
+langchain-community>=0.2.10
+langchain-core>=0.2.10
+langchain_pinecone
+# Groq
+langchain-groq>=0.1.5
+
+# Pinecone
+pinecone-client>=3.2.2
+pinecone>=4.1.0
+# Backend
+flask
+python-dotenv
+pandas

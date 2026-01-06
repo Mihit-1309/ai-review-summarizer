@@ -1,0 +1,4 @@
+venv/
+logs/
+RAG_Project.egg-info/
+.env

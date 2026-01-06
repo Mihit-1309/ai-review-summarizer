@@ -1,0 +1,106 @@
+import warnings
+from typing import List
+from pinecone import Pinecone  # type: ignore
+from langchain_core.embeddings import Embeddings
+from langchain_pinecone import PineconeVectorStore # type: ignore
+
+from common.custom_exception import CustomException
+from common.logger import get_logger
+from config.config import PINECONE_API_KEY, PINECONE_INDEX_NAME
+
+warnings.filterwarnings("ignore")
+logger = get_logger(__name__)
+
+class PineconeInferenceEmbeddings(Embeddings):
+    """
+    Custom Embeddings class using Pinecone's Inference API directly.
+    This fixes the issue where langchain-pinecone sends 'query' instead of 'text'.
+    """
+    def __init__(self, api_key: str, model_name: str = "multilingual-e5-large"):
+        self.pc = Pinecone(api_key=api_key)
+        self.model_name = model_name
+
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        """Embed search docs (passages)."""
+        try:
+            # E5 models expect 'input_type': 'passage' for documents
+            response = self.pc.inference.embed(
+                model=self.model_name,
+                inputs=[{"text": text} for text in texts],
+                parameters={"input_type": "passage", "truncate": "END"}
+            )
+            return [record['values'] for record in response.data]
+        except Exception as e:
+            logger.error(f"Error embedding documents: {e}")
+            raise
+
+    def embed_query(self, text: str) -> List[float]:
+        """Embed query text."""
+        try:
+            # E5 models expect 'input_type': 'query' for queries
+            response = self.pc.inference.embed(
+                model=self.model_name,
+                inputs=[{"text": text}],
+                parameters={"input_type": "query", "truncate": "END"}
+            )
+            return response.data[0]['values']
+        except Exception as e:
+            logger.error(f"Error embedding query: {e}")
+            raise
+
+
+def load_vector_store():
+    """
+    Connects to an existing Pinecone index to be used as the vector store.
+    """
+    try:
+        logger.info(f"Connecting to existing Pinecone index: {PINECONE_INDEX_NAME}")
+        
+        # Use our custom embedding class
+        embeddings = PineconeInferenceEmbeddings(
+            api_key=PINECONE_API_KEY,
+            model_name="multilingual-e5-large"
+        )
+        
+        vectorstore = PineconeVectorStore(
+            index_name=PINECONE_INDEX_NAME, 
+            embedding=embeddings,
+            pinecone_api_key=PINECONE_API_KEY
+        )
+        
+        logger.info("Successfully connected to Pinecone vector store.")
+        return vectorstore
+            
+    except Exception as e:
+        error_message = CustomException("Failed to connect to Pinecone vector store", e)
+        logger.error(str(error_message), exc_info=True)
+        return None
+
+
+def save_vector_store(text_chunks):
+    try:
+        if not text_chunks:
+            raise CustomException("No text chunks provided to save to vector store.")
+        
+        logger.info(f"Uploading documents to Pinecone index: {PINECONE_INDEX_NAME}")
+        
+        # Use our custom embedding class
+        embeddings = PineconeInferenceEmbeddings(
+            api_key=PINECONE_API_KEY,
+            model_name="multilingual-e5-large"
+        )
+
+        db = PineconeVectorStore.from_documents(
+            documents=text_chunks,
+            embedding=embeddings,
+            index_name=PINECONE_INDEX_NAME,
+            pinecone_api_key=PINECONE_API_KEY
+        )
+        
+        logger.info("Successfully saved documents to Pinecone.")
+        return db
+
+    except Exception as e:
+        error_message = CustomException("Failed to save to Pinecone vector store", e)
+        logger.error(str(error_message), exc_info=True)
+        return None
