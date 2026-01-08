@@ -105,18 +105,66 @@ def specialized_csv_load(file_path, content_columns, metadata_columns=None):
 
             # Manual filtering logic to strictly control page_content
             if content_columns and data:
+                # for doc in data:
+                #     lines = doc.page_content.split('\n')
+                #     filtered_lines = []
+                #     for line in lines:
+                #         if ':' in line:
+                #             # Split on first colon to get header
+                #             header = line.split(':', 1)[0].strip()
+                #             if header in content_columns:
+                #                 filtered_lines.append(line)
+                    
+                #     doc.page_content = "\n".join(filtered_lines)
+            
                 for doc in data:
                     lines = doc.page_content.split('\n')
-                    filtered_lines = []
+
+                    content_lines = []
+                    metadata = {}
+
                     for line in lines:
-                        if ':' in line:
-                            # Split on first colon to get header
-                            header = line.split(':', 1)[0].strip()
-                            if header in content_columns:
-                                filtered_lines.append(line)
-                    
-                    doc.page_content = "\n".join(filtered_lines)
-            
+                        if ':' not in line:
+                            continue
+
+                        key, value = line.split(':', 1)
+                        key = key.strip()
+                        value = value.strip()
+
+                        # Content columns → page_content
+                        if key in content_columns:
+                            content_lines.append(f"{key}: {value}")
+
+                        # Metadata columns → metadata dict
+                        if key == "WSID":
+                            metadata["WSID"] = value
+
+                        elif key == "product_id":
+                            try:
+                                metadata["product_id"] = int(value)
+                            except:
+                                metadata["product_id"] = value
+
+                        elif key == "rating":
+                            try:
+                                metadata["rating"] = int(value)
+                            except:
+                                metadata["rating"] = value
+
+                        elif key == "product_name":
+                            metadata["product_name"] = value
+
+                        elif key in ["Store name", "store_name"]:
+                            metadata["store_name"] = value
+
+                        elif key == "review_date":
+                            metadata["review_date"] = value
+
+                    # Final assignment
+                    doc.page_content = "\n".join(content_lines)
+                    doc.metadata = metadata
+            logger.debug(f"Metadata assigned: {doc.metadata}")
+
             all_docs.extend(data)
             logger.info(f"Successfully processed {len(data)} rows from {p.name}")
 

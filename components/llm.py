@@ -13,7 +13,7 @@ def load_llm(model_name: str = GROQ_MODEL_NAME,groq_api_key: str = GROQ_API_KEY)
         llm = ChatGroq(
             groq_api_key = groq_api_key,
             model_name = model_name,
-            temperature=0.3,
+            temperature=0,
             max_tokens=2048
         )
 

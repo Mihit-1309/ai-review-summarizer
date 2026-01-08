@@ -86,7 +86,7 @@ OUTPUT FORMAT (STRICT JSON ONLY):
   "topics": [
     {{
       "topic": "Topic Name",
-      "summary": "Customers say ..."
+      "summary": "Customers say {product_name} ..."
     }}
   ]
 }}
@@ -128,7 +128,7 @@ OUTPUT FORMAT (STRICT JSON ONLY):
   "topics": [
     {{
       "topic": "Topic Name",
-      "summary": "Customers say ..."
+      "summary": "Customers say {product_name} ..."
     }}
   ]
 }}
@@ -158,7 +158,7 @@ Context:
 #     def invoke(self, inputs):
 #         return self.chain.invoke(inputs)
 
-def create_qa_chain(summary_type):
+def create_qa_chain(summary_type, wsid, product_id):
     try:
         logger.info("Loading vector store")
         vectorstore = load_vector_store()
@@ -170,26 +170,55 @@ def create_qa_chain(summary_type):
         llm = load_llm()
 
         # Retrieve top 10 documents
-        retriever = vectorstore.as_retriever(search_kwargs={"k": 100})
+        # retriever = vectorstore.as_retriever(search_kwargs={"k": 100})
+        filter_dict = {
+            "WSID": wsid,
+            "product_id": int(product_id)
+        }
+
+        if summary_type == "positive":
+            filter_dict["rating"] = {"$gte": 4}
+
+        elif summary_type == "negative":
+            filter_dict["rating"] = {"$lte": 3}
+
+        retriever = vectorstore.as_retriever(
+          search_kwargs={
+              "k": 100,
+              "filter": filter_dict
+
+
+              })
+          
+
+        # if summary_type == "positive":
+        #     selected_prompt = POSITIVE_PROMPT
+        # elif summary_type == "negative":
+        #     selected_prompt = NEGATIVE_PROMPT
+        # else:
+        #     selected_prompt = NEUTRAL_PROMPT
 
         if summary_type == "positive":
             selected_prompt = POSITIVE_PROMPT
+            parser = JsonOutputParser()
         elif summary_type == "negative":
             selected_prompt = NEGATIVE_PROMPT
+            parser = JsonOutputParser()
         else:
             selected_prompt = NEUTRAL_PROMPT
+            parser = JsonOutputParser()
 
         prompt = PromptTemplate(
             template=selected_prompt,
             # input_variables=["context"]
-            input_variables=["context"]
+            input_variables=["context","product_name"]
         )
 
-        def retrieve_docs(question: str):
-            docs = retriever.invoke(question)
-            if not docs:
-                return "No customer reviews are available for this product."
-            return "\n\n".join(d.page_content for d in docs)
+        # def retrieve_docs(question: str):
+        #     docs = retriever.invoke(question)
+        #     if not docs:
+        #         return "No customer reviews are available for this product."
+        #     return "\n\n".join(d.page_content for d in docs)
 
         # Define the chain
         # chain = (
@@ -198,16 +227,64 @@ def create_qa_chain(summary_type):
         #     | llm
         #     | JsonOutputParser()
         # )
-        chain = (
-            {
-                "context": retriever | (lambda docs: "\n\n".join(d.page_content for d in docs)),
-                "question": RunnablePassthrough()
-            }
-            | prompt
-            | llm
-            | JsonOutputParser()
-        )
+        # def build_context(_: str):
+        #     # IMPORTANT: use a dummy query so metadata filtering works
+        #     docs = retriever.invoke("customer reviews for this product")
 
+        #     logger.info(f"Retrieved {len(docs)} docs for summary")
+
+        #     if not docs:
+        #         return ""
+
+        #     return "\n\n".join(d.page_content for d in docs)
+
+
+        # chain = (
+        #     RunnableLambda(lambda q: {
+        #         "context": build_context(q)
+        #     })
+        #     | prompt
+        #     | llm
+        #     | parser
+        # )
+
+
+        # def retrieve_context(_):
+        #   docs = retriever.invoke("reviews")
+        #   logger.info(f"Retrieved {len(docs)} docs for summary")
+
+        #   if not docs:
+        #       return ""
+
+        #   return "\n\n".join(d.page_content for d in docs)
+        def retrieve_context(_):
+          docs = retriever.invoke("reviews")
+
+          logger.info(f"Retrieved {len(docs)} docs for summary")
+
+          if not docs:
+              if summary_type in ["positive", "negative"]:
+                  return {
+                      "context": "",
+                      "product_name": ""
+                  }
+
+          product_name = docs[0].metadata.get("product_name", "This product")
+
+          context = "\n\n".join(d.page_content for d in docs)
+
+          return {
+              "context": context,
+              "product_name": product_name
+          }
+
+
+        chain = (
+          RunnableLambda(retrieve_context)
+          | prompt
+          | llm
+          | parser
+)
 
         logger.info("Runnable chain created successfully")
         

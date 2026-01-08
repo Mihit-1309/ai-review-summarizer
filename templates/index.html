@@ -100,7 +100,10 @@
         placeholder="Example:
 Summarize customer opinions about this product
 "></textarea>
-
+<div>Enter Store ID:</div>
+<input id="wsid" placeholder="Enter Store ID" /></br></br>
+<div>Enter Product ID:</div>
+<input id="productId" placeholder="Enter Product ID" /></br>
 
 
     <button onclick="generateSummary('neutral')">Generate Summary</button>
@@ -219,14 +222,24 @@ Summarize customer opinions about this product
 //     }
 // --------------
 
+
+
+
+
+
+
+
+
 async function generateSummary(type) {
     const question = document.getElementById("questionInput").value.trim();
     const summaryBox = document.getElementById("summaryBox");
     const summaryText = document.getElementById("summaryText");
     const loader = document.getElementById("loader");
 
-    if (!question) {
-        alert("Please enter a question or instruction.");
+
+    
+    if (type !== "neutral" && !question) {
+        alert("Please enter a question for this summary type.");
         return;
     }
 
@@ -239,6 +252,8 @@ async function generateSummary(type) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 question: question,
+                wsid: document.getElementById("wsid").value,
+                product_id: document.getElementById("productId").value,
                 summary_type: type
             })
         });
@@ -251,7 +266,7 @@ async function generateSummary(type) {
             document.getElementById("topicButtons").innerHTML = "";
 
             summaryText.innerText =
-                data.answer || data.summary || "No summary available.";
+                data.answer || "No summary available.";
 
             document.getElementById("topicSummary").style.display = "block";
             document.getElementById("summaryBox").style.display = "block";
@@ -261,7 +276,7 @@ async function generateSummary(type) {
 
 
         // 🔹 Positive / Negative topic-wise
-        topicData = data.topics;
+        topicData = data.topics || [];
 
         const buttonsContainer = document.getElementById("topicButtons");
         buttonsContainer.innerHTML = "";
@@ -272,7 +287,14 @@ async function generateSummary(type) {
             const btn = document.createElement("button");
             btn.innerText = item.topic;
 
-            btn.onclick = () => showTopicSummary(index);
+            btn.onclick = () => {
+                document
+                  .querySelectorAll("#topicButtons button")
+                  .forEach(b => b.classList.remove("active-topic"));
+
+                btn.classList.add("active-topic");
+                showTopicSummary(index);
+            };
             buttonsContainer.appendChild(btn);
         });
 

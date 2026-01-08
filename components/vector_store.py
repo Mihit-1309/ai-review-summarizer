@@ -20,16 +20,48 @@ class PineconeInferenceEmbeddings(Embeddings):
         self.pc = Pinecone(api_key=api_key)
         self.model_name = model_name
 
+    # def embed_documents(self, texts: List[str]) -> List[List[float]]:
+    #     """Embed search docs (passages)."""
+    #     try:
+    #         # E5 models expect 'input_type': 'passage' for documents
+    #         response = self.pc.inference.embed(
+    #             model=self.model_name,
+    #             inputs=[{"text": text} for text in texts],
+    #             parameters={"input_type": "passage", "truncate": "END"}
+    #         )
+    #         return [record['values'] for record in response.data]
+    #     except Exception as e:
+    #         logger.error(f"Error embedding documents: {e}")
+    #         raise
+
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        """Embed search docs (passages)."""
+        """
+        Embed documents in batches.
+        Pinecone model 'multilingual-e5-large' supports max 96 inputs per request.
+        """
+        BATCH_SIZE = 96
+        all_embeddings: List[List[float]] = []
+
         try:
-            # E5 models expect 'input_type': 'passage' for documents
-            response = self.pc.inference.embed(
-                model=self.model_name,
-                inputs=[{"text": text} for text in texts],
-                parameters={"input_type": "passage", "truncate": "END"}
-            )
-            return [record['values'] for record in response.data]
+            for i in range(0, len(texts), BATCH_SIZE):
+                batch_texts = texts[i : i + BATCH_SIZE]
+
+                response = self.pc.inference.embed(
+                    model=self.model_name,
+                    inputs=[{"text": text} for text in batch_texts],
+                    parameters={
+                        "input_type": "passage",
+                        "truncate": "END"
+                    }
+                )
+
+                batch_embeddings = [
+                    record["values"] for record in response.data
+                ]
+                all_embeddings.extend(batch_embeddings)
+
+            return all_embeddings
+
         except Exception as e:
             logger.error(f"Error embedding documents: {e}")
             raise

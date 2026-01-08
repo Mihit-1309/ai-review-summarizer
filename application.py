@@ -34,24 +34,42 @@ def ask():
     """
     try:
         data = request.get_json(force=True)
-
+        wsid = data.get("wsid")
+        product_id = int(data.get("product_id"))
         question = data.get("question")
 
         summary_type = data.get("summary_type", "neutral")
 
         # ✅ STRICT validation
-        if not question:
-            return jsonify({"error": "Question is required"}), 400
+        if not wsid or not product_id:
+            return jsonify({"error": "WSID and product_id required"}), 400
+        
+        # if not question:
+        #     return jsonify({"error": "Question is required"}), 400
 
-        if not isinstance(question, str):
-            return jsonify({"error": "Question must be a string"}), 400
+        # if not isinstance(question, str):
+        #     return jsonify({"error": "Question must be a string"}), 400
+
+        # Question is required ONLY for positive / negative
+        if summary_type in ["positive", "negative"]:
+                if not question or not isinstance(question, str):
+                    return jsonify({"error": "Question is required for this summary type"}), 400
+
         
         if summary_type not in ["neutral", "positive", "negative"]:
             summary_type = "neutral"
 
-        logger.info(f"Creating QA chain | summary_type={summary_type}")
+        # logger.info(f"Creating QA chain | summary_type={summary_type}")
+        logger.info(
+    f"Invoking chain | summary_type={summary_type} | wsid={wsid} | product_id={product_id}"
+)
 
-        qa_chain = create_qa_chain(summary_type)
+
+        qa_chain = create_qa_chain(
+            summary_type=summary_type,
+            wsid=wsid,
+            product_id=product_id
+        )
 
         if qa_chain is None:
             raise CustomException("QA chain creation failed")
@@ -60,19 +78,48 @@ def ask():
 
         # ✅ PASS STRING ONLY (CRITICAL FIX)
 
-        result = qa_chain.invoke(question)
-        # result = qa_chain.invoke({})
+        # result = qa_chain.invoke(question)
+        # # result = qa_chain.invoke({})
 
-        # ✅ Handle both string & dict outputs safely
-        if isinstance(result, dict):
-            answer = result.get("result") or result.get("answer", "")
+        # # ✅ Handle both string & dict outputs safely
+        # if isinstance(result, dict):
+        #     answer = result.get("result") or result.get("answer", "")
+        # else:
+        #     answer = result
+
+        # # return jsonify({
+        # #     "answer": answer
+        # # })
+        # return jsonify(result)
+        if summary_type == "neutral":
+            result = qa_chain.invoke({})
         else:
-            answer = result
+            result = qa_chain.invoke(question)
+        response = {
+            "answer": "",
+            "topics": []
+        }
 
-        # return jsonify({
-        #     "answer": answer
-        # })
-        return jsonify(result)
+        # if isinstance(result, dict):
+        #     response["answer"] = (
+        #         result.get("answer")
+        #         or result.get("result")
+        #         or ""
+        #     )
+        #     response["topics"] = result.get("topics", [])
+        if isinstance(result, dict):
+    # ✅ NEUTRAL summary
+            if "summary" in result:
+                response["answer"] = result["summary"]
+
+            # ✅ POSITIVE / NEGATIVE summaries
+            elif "topics" in result:
+                response["topics"] = result["topics"]
+
+        else:
+            response["answer"] = result
+
+        return jsonify(response)
 
     except Exception as e:
         logger.error(f"Ask endpoint failed: {str(e)}", exc_info=True)
